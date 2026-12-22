@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gauntlet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gauntlet">
+<meta name="theme-color" content="#070a14">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#070a14; --panel:#0c1224; --cyan:#00e5ff; --pink:#ff2bd6; --amber:#ffb800; --dim:#4b6a80;
+  --cut:10px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--cyan);
+  font-family:"Chakra Petch",system-ui,-apple-system,sans-serif;overscroll-behavior:none}
+body{padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+
+/* scanlines */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;
+  background:repeating-linear-gradient(0deg,rgba(0,229,255,.04) 0 1px,transparent 1px 3px)}
+
+/* boot */
+#boot{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;
+  justify-content:center;padding:6vh 8vw;gap:6px;font-size:14px;transition:opacity .5s}
+#boot p{opacity:0}
+#boot p.show{opacity:1}
+#boot .ok{color:var(--pink)}
+#boot.done{opacity:0;pointer-events:none}
+
+/* layout: landscape */
+#app{height:100%;display:grid;grid-template-columns:42% 1fr;gap:10px;padding:10px}
+.panel{background:var(--panel);border:1px solid rgba(0,229,255,.35);
+  clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+
+#info{display:flex;flex-direction:column;gap:6px;padding:12px 14px}
+#time{font-size:clamp(36px,14vh,64px);font-weight:700;line-height:1;letter-spacing:1px;
+  text-shadow:0 0 12px rgba(0,229,255,.7)}
+#time small{font-size:.32em;margin-left:6px;color:var(--pink);text-shadow:none}
+#quests{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:4px}
+.quest{border-left:3px solid var(--pink);background:rgba(255,43,214,.09);padding:3px 8px;
+  font-size:12px;line-height:1.25;color:#ffd6f7}
+.quest b{display:block;color:var(--pink);font-weight:600;font-size:10px;letter-spacing:1px}
+.quest span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.quest:active{opacity:.45}
+#qempty{font-size:11px;color:var(--dim)}
+#date{font-size:13px;color:var(--dim);margin-top:4px;letter-spacing:1px}
+#wx{border-top:1px solid rgba(0,229,255,.25);padding-top:8px}
+#temp{font-size:clamp(28px,10vh,44px);font-weight:600;color:var(--amber);text-shadow:0 0 10px rgba(255,184,0,.5)}
+#cond{font-size:13px;color:var(--cyan)}
+#wxnote{font-size:11px;color:var(--dim);margin-top:2px}
+
+#grid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:10px}
+a.app{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  text-decoration:none;color:var(--cyan);font-weight:600;font-size:14px;letter-spacing:1px;
+  background:var(--panel);border:1px solid rgba(0,229,255,.35);
+  clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
+  transition:background .12s,color .12s}
+a.app svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+a.app:active{background:var(--cyan);color:var(--bg)}
+a.app.hot{color:var(--pink);border-color:rgba(255,43,214,.5)}
+a.app.hot:active{background:var(--pink);color:var(--bg)}
+
+/* rotate warning */
+#rotate{display:none;position:fixed;inset:0;z-index:60;background:var(--bg);align-items:center;justify-content:center;
+  text-align:center;padding:30px;color:var(--amber);font-size:18px;font-weight:600}
+@media (orientation:portrait){#rotate{display:flex}}
+@media (prefers-reduced-motion:reduce){#boot{transition:none}}
+</style>
+</head>
+<body>
+
+<div id="rotate">Turn the phone sideways.<br>Unlock rotation in Control Center if it stays here.</div>
+
+<div id="boot"></div>
+
+<div id="app">
+  <section id="info" class="panel">
+    <div>
+      <div id="time">--:--</div>
+      <div id="date"></div>
+    </div>
+    <div id="quests"></div>
+    <div id="wx">
+      <div id="temp">--</div>
+      <div id="cond">Getting weather</div>
+      <div id="wxnote"></div>
+    </div>
+  </section>
+  <nav id="grid"></nav>
+</div>
+
+<script>
+/* ===== EDIT THIS LIST to change your buttons =====
+   name: label on the button
+   url:  what opens when tapped (an app's URL scheme, or a Shortcut)
+   icon: key from ICONS below
+   hot:  true = pink button */
+const APPS = [
+  { name:"RETROARCH", url:"retroarch://",                         icon:"game",  hot:true },
+  { name:"MAPS",      url:"maps://",                              icon:"map" },
+  { name:"WEATHER",   url:"weather://",                           icon:"cloud" },
+  { name:"SPOTIFY",   url:"spotify://",                           icon:"music" },
+  { name:"GEMINI",    url:"googlegemini://",                      icon:"spark" },
+  { name:"YOUTUBE",   url:"youtube://",                           icon:"play" }
+  /* To open one of your own Shortcuts:
+     { name:"FLASHLIGHT", url:"shortcuts://run-shortcut?name=Flashlight", icon:"bolt" } */
+];
+
+const ICONS = {
+  game:'<rect x="3" y="8" width="18" height="9" rx="3"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="16" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/>',
+  map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  cloud:'<path d="M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9a4.5 4.5 0 0 1 0 9H7z"/>',
+  music:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4V5z"/>',
+  spark:'<path d="M12 3c.6 4.8 3.2 7.4 8 8-4.8.6-7.4 3.2-8 8-.6-4.8-3.2-7.4-8-8 4.8-.6 7.4-3.2 8-8z"/>',
+  bolt:'<path d="M13 3 5 13h6l-1 8 8-10h-6l1-8z"/>',
+  play:'<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/>'
+};
+
+/* lets the launcher open with no internet after the first visit */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+/* build buttons */
+const grid = document.getElementById("grid");
+APPS.forEach(a=>{
+  const el = document.createElement("a");
+  el.className = "app" + (a.hot ? " hot" : "");
+  el.href = a.url;
+  el.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[a.icon]||""}</svg><span>${a.name}</span>`;
+  grid.appendChild(el);
+});
+
+/* clock */
+const ET = "America/New_York"; /* Eastern time; switches between EST and EDT automatically */
+function tick(){
+  const n = new Date();
+  const t = new Intl.DateTimeFormat("en-US",{timeZone:ET,hour:"numeric",minute:"2-digit",hour12:true}).formatToParts(n);
+  const g = k => t.find(p=>p.type===k).value;
+  document.getElementById("time").innerHTML = g("hour")+":"+g("minute")+"<small>"+g("dayPeriod")+"</small>";
+  document.getElementById("date").textContent =
+    new Intl.DateTimeFormat("en-US",{timeZone:ET,weekday:"short",month:"short",day:"numeric",year:"numeric"}).format(n).toUpperCase();
+}
+tick(); setInterval(tick, 1000);
+
+/* weather (Open-Meteo, no key needed). Uses your phone's location. */
+const WX = {0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",51:"Light drizzle",53:"Drizzle",55:"Heavy drizzle",
+  61:"Light rain",63:"Rain",65:"Heavy rain",71:"Light snow",73:"Snow",75:"Heavy snow",80:"Showers",81:"Showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"};
+function loadWeather(lat, lon){
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&temperature_unit=fahrenheit`;
+  fetch(url).then(r=>r.json()).then(d=>{
+    document.getElementById("temp").textContent = Math.round(d.current.temperature_2m)+"°F";
+    document.getElementById("cond").textContent = WX[d.current.weather_code] || "Unknown";
+    document.getElementById("wxnote").textContent = "Updated "+new Date().toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  }).catch(()=>{
+    document.getElementById("cond").textContent = "No connection";
+    document.getElementById("wxnote").textContent = "Turn on Wi-Fi or hotspot";
+  });
+}
+function getWeather(){
+  if(!navigator.geolocation){ document.getElementById("cond").textContent="No location"; return; }
+  navigator.geolocation.getCurrentPosition(
+    p=>loadWeather(p.coords.latitude,p.coords.longitude),
+    ()=>{ document.getElementById("cond").textContent="Location off"; document.getElementById("wxnote").textContent="Allow location for this page"; },
+    {timeout:10000, maximumAge:600000});
+}
+getWeather(); setInterval(getWeather, 15*60*1000);
+
+/* quests from friends (relay: ntfy.sh). TOPIC must match quests.html and should be your own random string. */
+const TOPIC = "gauntlet-4kx9q2mw7tzr";
+let done = [];
+try { done = JSON.parse(localStorage.getItem("doneQuests")||"[]"); } catch(e){}
+function renderQuests(items){
+  const box = document.getElementById("quests");
+  box.innerHTML = "";
+  const open = items.filter(q=>!done.includes(q.id)).reverse().slice(0,3);
+  if(!open.length){
+    const e = document.createElement("div"); e.id = "qempty"; e.textContent = "No quests right now"; box.appendChild(e); return;
+  }
+  open.forEach(q=>{
+    const el = document.createElement("div"); el.className = "quest";
+    const b = document.createElement("b"); b.textContent = "QUEST FROM " + (q.title||"ANON").toUpperCase();
+    const s = document.createElement("span"); s.textContent = q.message;
+    el.append(b, s);
+    el.addEventListener("click",()=>{
+      done.push(q.id);
+      try{ localStorage.setItem("doneQuests", JSON.stringify(done.slice(-200))); }catch(e){}
+      renderQuests(items);
+    });
+    box.appendChild(el);
+  });
+}
+function loadQuests(){
+  fetch("https://ntfy.sh/"+TOPIC+"/json?poll=1&since=all").then(r=>r.text()).then(txt=>{
+    const items = txt.split("\n").filter(Boolean).map(l=>{ try{return JSON.parse(l);}catch(e){return null;} })
+      .filter(x=>x && x.event==="message");
+    renderQuests(items);
+  }).catch(()=>{});
+}
+loadQuests(); setInterval(loadQuests, 30000);
+
+/* boot sequence */
+const lines = ["GAUNTLET OS v0.1","CHECKING POWER ........ OK","LINKING DISPLAY ....... OK","LOADING APPS .......... OK","WELCOME BACK"];
+const boot = document.getElementById("boot");
+lines.forEach((t,i)=>{
+  const p = document.createElement("p");
+  p.innerHTML = t.replace("OK",'<span class="ok">OK</span>');
+  boot.appendChild(p);
+  setTimeout(()=>p.classList.add("show"), 350*i+150);
+});
+setTimeout(()=>boot.classList.add("done"), 350*lines.length+700);
+boot.addEventListener("click",()=>boot.classList.add("done"));
+
+/* block pinch zoom */
+document.addEventListener("gesturestart",e=>e.preventDefault());
+</script>
+</body>
+</html>
